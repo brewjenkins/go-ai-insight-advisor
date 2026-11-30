@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"time"
 
 	"brewjenkins/go-ai-insight-advisor/internal/config"
 
@@ -30,9 +31,17 @@ func OpenPostgres(ctx context.Context, cfg config.PostgresConfig) (*sqlx.DB, err
 	}
 
 	db := sqlx.NewDb(stdlib.OpenDB(*connConfig), "pgx")
+	configurePool(db)
 	if err := db.PingContext(ctx); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("ping PostgreSQL: %w", err)
 	}
 	return db, nil
+}
+
+func configurePool(db *sqlx.DB) {
+	db.SetMaxOpenConns(25)
+	db.SetMaxIdleConns(25)
+	db.SetConnMaxLifetime(5 * time.Minute)
+	db.SetConnMaxIdleTime(5 * time.Minute)
 }
