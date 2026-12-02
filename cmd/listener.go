@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -28,6 +29,9 @@ var listenCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
+		if strings.TrimSpace(cfg.JWT.Secret) == "" {
+			return errors.New("JWT_SECRET must be configured")
+		}
 		logger := newLogger(cfg.App.Env)
 
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -40,8 +44,13 @@ var listenCmd = &cobra.Command{
 			return fmt.Errorf("open PostgreSQL: %w", err)
 		}
 		defer db.Close()
+		rdb, err := database.OpenRedis(startupCtx, cfg.Redis)
+		if err != nil {
+			return fmt.Errorf("open Redis: %w", err)
+		}
+		defer rdb.Close()
 
-		router := app.NewRouter(cfg, db, logger)
+		router := app.NewRouter(cfg, db, rdb, logger)
 		addr := net.JoinHostPort(cfg.App.Server.Host, cfg.App.Server.Port)
 
 		srv := &http.Server{

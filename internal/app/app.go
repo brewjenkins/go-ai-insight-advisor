@@ -15,10 +15,11 @@ import (
 	"github.com/gin-contrib/requestid"
 	"github.com/gin-gonic/gin"
 	"github.com/jmoiron/sqlx"
+	"github.com/redis/go-redis/v9"
 )
 
 // NewRouter builds the Gin engine, attaches core middleware, and registers module routes.
-func NewRouter(cfg *config.Config, db *sqlx.DB, logger *slog.Logger) *gin.Engine {
+func NewRouter(cfg *config.Config, db *sqlx.DB, rdb *redis.Client, logger *slog.Logger) *gin.Engine {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -43,7 +44,7 @@ func NewRouter(cfg *config.Config, db *sqlx.DB, logger *slog.Logger) *gin.Engine
 
 	// Readiness probe checks if the database is reachable.
 	r.GET("/readyz", func(c *gin.Context) {
-		if db == nil {
+		if db == nil || rdb == nil {
 			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "not_ready"})
 			return
 		}
@@ -51,7 +52,14 @@ func NewRouter(cfg *config.Config, db *sqlx.DB, logger *slog.Logger) *gin.Engine
 		ctx, cancel := context.WithTimeout(c.Request.Context(), time.Second)
 		defer cancel()
 
+		// Postgres connection
 		if err := db.PingContext(ctx); err != nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "not_ready"})
+			return
+		}
+
+		// Redis
+		if err := rdb.Ping(ctx).Err(); err != nil {
 			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "not_ready"})
 			return
 		}
@@ -59,9 +67,26 @@ func NewRouter(cfg *config.Config, db *sqlx.DB, logger *slog.Logger) *gin.Engine
 		c.JSON(http.StatusOK, gin.H{"status": "ready"})
 	})
 
+	jwtCfg := config.NewConfig().JWT
+	rateCfg := config.NewConfig().RateLimit
+	if cfg != nil {
+		jwtCfg = cfg.JWT
+		rateCfg = cfg.RateLimit
+	}
+
+	var accessSessions authentication.AccessValidator
+	var rateCounter RateCounter
+	if rdb != nil {
+		accessSessions = authentication.NewRedisSessionStore(rdb)
+		rateCounter = newRedisRateCounter(rdb)
+	}
+
 	// Register module routes
-	authentication.RegisterRoutes(r, logger, db)
-	employee.RegisterRoutes(r, db, logger)
+	authentication.RegisterRoutes(
+		r, logger, db, rdb, jwtCfg,
+		RateLimitMiddleware(rateCounter, rateCfg.AuthRequests, rateCfg.AuthWindow, logger),
+	)
+	employee.RegisterRoutes(r, db, logger, authentication.AuthMiddleware(jwtCfg.Secret, accessSessions))
 
 	return r
 }

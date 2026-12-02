@@ -7,15 +7,19 @@ type CreateEmployeeRequest struct {
 }
 
 type EmployeeResponse struct {
-	ID    int64  `json:"id"`
-	Name  string `json:"name"`
-	Email string `json:"email"`
+	ID       int64  `json:"id"`
+	Nik      string `json:"nik,omitempty"`
+	FullName string `json:"full_name"`
+	Email    string `json:"email"`
+	UserType string `json:"user_type"`
 }
 
 func toEmployeeResponse(e *Employee) EmployeeResponse {
 	return EmployeeResponse{
-		ID:    e.ID,
-		Name:  e.Name,
-		Email: e.Email,
+		ID:       e.ID,
+		Nik:      e.Nik,
+		FullName: e.FullName,
+		Email:    e.Email,
+		UserType: e.UserType,
 	}
 }

@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"brewjenkins/go-ai-insight-advisor/internal/config"
+
+	"github.com/jmoiron/sqlx"
 )
 
 func TestOpenPostgresInvalidSSLMode(t *testing.T) {
@@ -35,5 +37,19 @@ func TestOpenPostgresCanceledContext(t *testing.T) {
 	}
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("expected context.Canceled, got %v", err)
+	}
+}
+
+func TestConfigurePoolDefaults(t *testing.T) {
+	db, err := sqlx.Open("pgx", "postgres://postgres@localhost:5432/postgres?sslmode=disable")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	configurePool(db)
+
+	if got := db.Stats().MaxOpenConnections; got != 25 {
+		t.Fatalf("MaxOpenConnections = %d, want 25", got)
 	}
 }

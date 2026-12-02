@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"time"
 
 	"github.com/caarlos0/env/v11"
 	"github.com/joho/godotenv"
@@ -29,9 +30,30 @@ type PostgresConfig struct {
 	SSLMode  string `mapstructure:"sslmode" env:"POSTGRES_SSLMODE"`
 }
 
+type JWTConfig struct {
+	Secret     string        `mapstructure:"secret" env:"JWT_SECRET"`
+	AccessTTL  time.Duration `mapstructure:"access_ttl" env:"JWT_ACCESS_TTL"`
+	RefreshTTL time.Duration `mapstructure:"refresh_ttl" env:"JWT_REFRESH_TTL"`
+}
+
+type RedisConfig struct {
+	Host     string `mapstructure:"host" env:"REDIS_HOST"`
+	Port     string `mapstructure:"port" env:"REDIS_PORT"`
+	Password string `mapstructure:"password" env:"REDIS_PASSWORD"`
+	DB       int    `mapstructure:"db" env:"REDIS_DB"`
+}
+
+type RateLimitConfig struct {
+	AuthRequests int           `mapstructure:"auth_requests" env:"RATE_LIMIT_AUTH_REQUESTS"`
+	AuthWindow   time.Duration `mapstructure:"auth_window" env:"RATE_LIMIT_AUTH_WINDOW"`
+}
+
 type Config struct {
-	App      AppConfig      `mapstructure:"app"`
-	Postgres PostgresConfig `mapstructure:"postgres"`
+	App       AppConfig       `mapstructure:"app"`
+	Postgres  PostgresConfig  `mapstructure:"postgres"`
+	JWT       JWTConfig       `mapstructure:"jwt"`
+	Redis     RedisConfig     `mapstructure:"redis"`
+	RateLimit RateLimitConfig `mapstructure:"rate_limit"`
 }
 
 func NewConfig() *Config {
@@ -50,6 +72,12 @@ func NewConfig() *Config {
 	cfg.Postgres.Password = "password"
 	cfg.Postgres.DBName = "postgres"
 	cfg.Postgres.SSLMode = "disable"
+	cfg.JWT.AccessTTL = 15 * time.Minute
+	cfg.JWT.RefreshTTL = 7 * 24 * time.Hour
+	cfg.Redis.Host = "localhost"
+	cfg.Redis.Port = "6379"
+	cfg.RateLimit.AuthRequests = 10
+	cfg.RateLimit.AuthWindow = time.Minute
 	return cfg
 }
 

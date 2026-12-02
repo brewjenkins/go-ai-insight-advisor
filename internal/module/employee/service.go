@@ -6,11 +6,12 @@ import (
 	"fmt"
 
 	"brewjenkins/go-ai-insight-advisor/internal/password"
+	"brewjenkins/go-ai-insight-advisor/internal/username"
 )
 
 // EmployeeRepository is the consumer-side contract required by Service.
 type EmployeeRepository interface {
-	Create(ctx context.Context, emp *Employee) error
+	Create(ctx context.Context, emp *Employee, sysUsername, passwordHash string) error
 	FindByID(ctx context.Context, id int64) (*Employee, error)
 	FindByEmail(ctx context.Context, email string) (*Employee, error)
 }
@@ -40,12 +41,12 @@ func (s *Service) CreateEmployee(ctx context.Context, req CreateEmployeeRequest)
 	}
 
 	emp := &Employee{
-		Name:         req.Name,
-		Email:        req.Email,
-		PasswordHash: hash,
+		FullName: req.Name,
+		Email:    req.Email,
+		UserType: "internal",
 	}
 
-	if err := s.repo.Create(ctx, emp); err != nil {
+	if err := s.repo.Create(ctx, emp, username.FromName(req.Name), hash); err != nil {
 		return nil, fmt.Errorf("create employee: %w", err)
 	}
 	return emp, nil
