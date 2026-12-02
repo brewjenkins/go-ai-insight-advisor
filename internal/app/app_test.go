@@ -102,6 +102,19 @@ func TestNewRouterEmployeesProtected(t *testing.T) {
 	}
 }
 
+func TestNewRouterLogoutRequiresBearer(t *testing.T) {
+	cfg := config.NewConfig()
+	cfg.JWT.Secret = "test-secret"
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	router := NewRouter(cfg, nil, nil, logger)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/auth/logout", nil))
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("POST /auth/logout without bearer status = %d, want %d", rec.Code, http.StatusUnauthorized)
+	}
+}
+
 func TestRateLimitMiddleware(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 

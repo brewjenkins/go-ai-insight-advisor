@@ -14,10 +14,19 @@ import (
 
 var ErrInvalidRefreshToken = errors.New("invalid refresh token")
 
+var consumeRefreshScript = redis.NewScript(`
+local cur = redis.call('GET', KEYS[1])
+if not cur or cur ~= ARGV[1] then
+	return 0
+end
+redis.call('DEL', KEYS[1])
+return 1
+`)
+
 type SessionStore interface {
-	Save(ctx context.Context, token string, employeeID int64, ttl time.Duration) error
-	Consume(ctx context.Context, token string) (int64, error)
-	Delete(ctx context.Context, token string) error
+	SaveRefresh(ctx context.Context, employeeID int64, refreshToken string, ttl time.Duration) error
+	ConsumeRefresh(ctx context.Context, employeeID int64, refreshToken string) error
+	DeleteRefresh(ctx context.Context, employeeID int64) error
 	SaveAccess(ctx context.Context, employeeID int64, accessToken string, ttl time.Duration) error
 	ValidateAccess(ctx context.Context, employeeID int64, accessToken string) (bool, error)
 	DeleteAccess(ctx context.Context, employeeID int64) error
@@ -36,35 +45,31 @@ func tokenHashHex(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func refreshTokenKey(token string) string {
-	return "refresh_token:" + tokenHashHex(token)
+func refreshTokenKey(employeeID int64) string {
+	return "refresh_token:" + strconv.FormatInt(employeeID, 10)
 }
 
 func accessTokenKey(employeeID int64) string {
 	return "access_token:" + strconv.FormatInt(employeeID, 10)
 }
 
-func (s *RedisSessionStore) Save(ctx context.Context, token string, employeeID int64, ttl time.Duration) error {
-	return s.client.Set(ctx, refreshTokenKey(token), strconv.FormatInt(employeeID, 10), ttl).Err()
+func (s *RedisSessionStore) SaveRefresh(ctx context.Context, employeeID int64, refreshToken string, ttl time.Duration) error {
+	return s.client.Set(ctx, refreshTokenKey(employeeID), tokenHashHex(refreshToken), ttl).Err()
 }
 
-func (s *RedisSessionStore) Consume(ctx context.Context, token string) (int64, error) {
-	value, err := s.client.GetDel(ctx, refreshTokenKey(token)).Result()
-	if errors.Is(err, redis.Nil) {
-		return 0, ErrInvalidRefreshToken
-	}
+func (s *RedisSessionStore) ConsumeRefresh(ctx context.Context, employeeID int64, refreshToken string) error {
+	res, err := consumeRefreshScript.Run(ctx, s.client, []string{refreshTokenKey(employeeID)}, tokenHashHex(refreshToken)).Int()
 	if err != nil {
-		return 0, err
+		return err
 	}
-	employeeID, err := strconv.ParseInt(value, 10, 64)
-	if err != nil || employeeID <= 0 {
-		return 0, ErrInvalidRefreshToken
+	if res != 1 {
+		return ErrInvalidRefreshToken
 	}
-	return employeeID, nil
+	return nil
 }
 
-func (s *RedisSessionStore) Delete(ctx context.Context, token string) error {
-	return s.client.Del(ctx, refreshTokenKey(token)).Err()
+func (s *RedisSessionStore) DeleteRefresh(ctx context.Context, employeeID int64) error {
+	return s.client.Del(ctx, refreshTokenKey(employeeID)).Err()
 }
 
 func (s *RedisSessionStore) SaveAccess(ctx context.Context, employeeID int64, accessToken string, ttl time.Duration) error {

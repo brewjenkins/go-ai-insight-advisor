@@ -44,23 +44,22 @@ func (s *Service) Refresh(ctx context.Context, req RefreshRequest) (*TokenPair, 
 	if s.sessions == nil {
 		return nil, errors.New("refresh token store is unavailable")
 	}
-	employeeID, err := s.sessions.Consume(ctx, req.RefreshToken)
+	employeeID, err := parseRefreshToken(req.RefreshToken, s.jwt.Secret)
 	if err != nil {
+		return nil, ErrInvalidRefreshToken
+	}
+	if err := s.sessions.ConsumeRefresh(ctx, employeeID, req.RefreshToken); err != nil {
 		return nil, fmt.Errorf("consume refresh token: %w", err)
 	}
 	return s.newTokenPair(ctx, employeeID)
 }
 
-func (s *Service) Logout(ctx context.Context, req RefreshRequest) error {
+func (s *Service) Logout(ctx context.Context, employeeID int64) error {
 	if s.sessions == nil {
-		return errors.New("refresh token store is unavailable")
+		return errors.New("session store is unavailable")
 	}
-	employeeID, err := s.sessions.Consume(ctx, req.RefreshToken)
-	if errors.Is(err, ErrInvalidRefreshToken) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("consume refresh token: %w", err)
+	if err := s.sessions.DeleteRefresh(ctx, employeeID); err != nil {
+		return fmt.Errorf("revoke refresh token: %w", err)
 	}
 	if err := s.sessions.DeleteAccess(ctx, employeeID); err != nil {
 		return fmt.Errorf("revoke access token: %w", err)
@@ -76,14 +75,14 @@ func (s *Service) newTokenPair(ctx context.Context, employeeID int64) (*TokenPai
 	if err != nil {
 		return nil, fmt.Errorf("issue access token: %w", err)
 	}
-	refreshToken, err := newOpaqueToken()
+	refreshToken, err := issueRefreshToken(employeeID, s.jwt.Secret, s.jwt.RefreshTTL)
 	if err != nil {
-		return nil, fmt.Errorf("generate refresh token: %w", err)
+		return nil, fmt.Errorf("issue refresh token: %w", err)
 	}
 	if err := s.sessions.SaveAccess(ctx, employeeID, accessToken, s.jwt.AccessTTL); err != nil {
 		return nil, fmt.Errorf("save access token: %w", err)
 	}
-	if err := s.sessions.Save(ctx, refreshToken, employeeID, s.jwt.RefreshTTL); err != nil {
+	if err := s.sessions.SaveRefresh(ctx, employeeID, refreshToken, s.jwt.RefreshTTL); err != nil {
 		return nil, fmt.Errorf("save refresh token: %w", err)
 	}
 	return &TokenPair{AccessToken: accessToken, RefreshToken: refreshToken, TokenType: "Bearer", ExpiresIn: int64(s.jwt.AccessTTL / time.Second)}, nil

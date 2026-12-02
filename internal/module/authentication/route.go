@@ -29,5 +29,5 @@ func RegisterRoutes(
 	auth := r.Group("/auth", middlewares...)
 	auth.POST("/login", h.Login)
 	auth.POST("/refresh", h.Refresh)
-	auth.POST("/logout", h.Logout)
+	auth.POST("/logout", AuthMiddleware(jwtCfg.Secret, sessions), h.Logout)
 }

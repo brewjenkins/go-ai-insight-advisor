@@ -62,12 +62,12 @@ func (h *Handler) Refresh(c *gin.Context) {
 }
 
 func (h *Handler) Logout(c *gin.Context) {
-	var req RefreshRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": constant.BAD_REQUEST})
+	employeeID, ok := EmployeeIDFromContext(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
 		return
 	}
-	if err := h.svc.Logout(c.Request.Context(), req); err != nil {
+	if err := h.svc.Logout(c.Request.Context(), employeeID); err != nil {
 		h.logger.Error("logout failed", "error", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
 		return
